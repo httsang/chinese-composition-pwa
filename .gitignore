@@ -1,0 +1,19 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js & cloudflare
+/.next/
+/out/
+/.open-next/
+/.wrangler/
+
+# misc
+.DS_Store
+public/icons/icon.svg.png
+*.pem
+npm-debug.log*
+.env*.local
+*.tsbuildinfo
+next-env.d.ts

@@ -1,0 +1,58 @@
+{
+  "export_metadata": {
+    "app_name": "香港高小呈分試中文作文特訓 PWA",
+    "exported_at": "2026-12-13T23:15:00+08:00",
+    "student_name": "子柔",
+    "schema_version": "1.0"
+  },
+  "summary_stats": {
+    "streak_days": 12,
+    "total_xp": 1450,
+    "total_essays_analyzed": 8,
+    "mastered_typos_count": 15,
+    "cached_web_materials_count": 42
+  },
+  "learned_skills": [
+    {
+      "category": "修辭手法",
+      "skill_name": "反問句",
+      "mastery_level": 4,
+      "practice_count": 6,
+      "best_example_sentence": "老師們一絲不苟地批改作業，這難道不是校園裡最美的一道風景嗎？",
+      "last_reviewed_at": "2026-12-13T18:00:00Z"
+    }
+  ],
+  "typo_bank": [
+    {
+      "wrong_char": "監",
+      "correct_char": "藍",
+      "context_phrase": "__色的長凳",
+      "correct_streak": 3,
+      "is_mastered": true
+    }
+  ],
+  "essay_records": [
+    {
+      "id": "uuid-here",
+      "title": "校園風景",
+      "created_at": "2026-12-13T16:30:00Z",
+      "total_score": 72,
+      "score_breakdown": {
+        "content": 28,
+        "expression": 20,
+        "structure": 16,
+        "punctuation": 8
+      },
+      "transcribed_text": "每天上學時...",
+      "strengths": ["步移法脈絡清晰", "具備基本感官描寫"],
+      "improvements": ["重複使用「有」字", "欠缺情感昇華結尾"],
+      "sentence_upgrades": [
+        {
+          "original": "小息時，大家跑到操場。可以嗅到同學們的零食...",
+          "upgraded": "清脆的鐘聲一響，小息到了，原本寧靜的操場瞬間沸騰起來！陣陣誘人的零食香氣撲鼻而來...",
+          "technique": "排比＋四字詞＋動靜對比"
+        }
+      ]
+    }
+  ]
+}
