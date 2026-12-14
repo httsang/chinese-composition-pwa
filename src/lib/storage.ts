@@ -13,9 +13,12 @@ import type {
   GoldSentenceItem,
   LearnedSkill,
   OutlineDraft,
+  RhetoricTemplate,
   SkillCategory,
   TypoBankItem,
   UserProgress,
+  VocabChallenge,
+  VocabLevel,
   WebMaterialCacheItem,
 } from "@/types/composition";
 
@@ -27,6 +30,10 @@ const STORAGE_KEYS = {
   gold: "cc_pwa_gold_sentences_v1",
   outlines: "cc_pwa_outline_drafts_v1",
   materials: "cc_pwa_cached_materials_v1",
+  vocabLevel: "cc_pwa_vocab_level_v1",
+  answeredVocab: "cc_pwa_answered_vocab_v1",
+  aiVocab: "cc_pwa_ai_vocab_v1",
+  aiRhetoric: "cc_pwa_ai_rhetoric_v1",
 };
 
 export const STORE_UPDATED_EVENT = "cc-pwa-store-updated";
@@ -308,6 +315,81 @@ export function loadLocalCachedMaterials(): WebMaterialCacheItem[] {
 
 export function saveLocalCachedMaterials(items: WebMaterialCacheItem[]) {
   writeJson(STORAGE_KEYS.materials, items);
+}
+
+export function loadVocabLevel(): VocabLevel {
+  return readJson<VocabLevel>(STORAGE_KEYS.vocabLevel, "basic");
+}
+
+export function saveVocabLevel(level: VocabLevel) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.vocabLevel, JSON.stringify(level));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadAnsweredVocabIds(): Record<string, string> {
+  // maps challengeId -> YYYY-MM-DD last answered
+  return readJson<Record<string, string>>(STORAGE_KEYS.answeredVocab, {});
+}
+
+export function markVocabAnswered(challengeId: string): Record<string, string> {
+  const map = loadAnsweredVocabIds();
+  const next = { ...map, [challengeId]: getTodayStr() };
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.answeredVocab, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }
+  return next;
+}
+
+export function loadAiVocabChallenges(): VocabChallenge[] {
+  return readJson<VocabChallenge[]>(STORAGE_KEYS.aiVocab, []);
+}
+
+export function appendAiVocabChallenges(items: VocabChallenge[]): VocabChallenge[] {
+  const existing = loadAiVocabChallenges();
+  const existingIds = new Set(existing.map((i) => i.id));
+  const merged = [...items.filter((i) => !existingIds.has(i.id)), ...existing].slice(
+    0,
+    60
+  );
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.aiVocab, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+  }
+  return merged;
+}
+
+export function loadAiRhetoricTemplates(): RhetoricTemplate[] {
+  return readJson<RhetoricTemplate[]>(STORAGE_KEYS.aiRhetoric, []);
+}
+
+export function appendAiRhetoricTemplates(
+  items: RhetoricTemplate[]
+): RhetoricTemplate[] {
+  const existing = loadAiRhetoricTemplates();
+  const existingIds = new Set(existing.map((i) => i.id));
+  const merged = [...items.filter((i) => !existingIds.has(i.id)), ...existing].slice(
+    0,
+    60
+  );
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.aiRhetoric, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+  }
+  return merged;
 }
 
 export function buildClientExportPayload(singleEssayId?: string): ExportPayload {

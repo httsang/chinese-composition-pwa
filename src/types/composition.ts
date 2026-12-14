@@ -119,8 +119,11 @@ export interface GoldSentenceItem {
   created_at: string;
 }
 
+export type VocabLevel = "basic" | "standard" | "advanced";
+
 export interface VocabChallenge {
   id: string;
+  level: VocabLevel;
   banned_word: "有" | "看" | "聽" | "好" | "很";
   plain_sentence: string;
   highlight_segment: string;
@@ -139,6 +142,7 @@ export interface VocabChallenge {
 export interface RhetoricTemplate {
   id: string;
   name: "明喻" | "擬人" | "排比" | "反問" | "設問" | "疊字";
+  topic_tag: string;
   formula: string;
   tip: string;
   scene: SceneCategory;
