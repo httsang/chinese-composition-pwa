@@ -58,6 +58,11 @@ export default function TrainingHomePage() {
     subtitle: string;
     icon: React.ComponentType<{ className?: string }>;
     done: boolean;
+    activeCardClass: string;
+    inactiveCardClass: string;
+    activeIconClass: string;
+    inactiveIconClass: string;
+    doneIconClass: string;
   }> = [
     {
       id: "vocab",
@@ -65,6 +70,12 @@ export default function TrainingHomePage() {
       subtitle: "封鎖禁詞：有看聽好很",
       icon: Zap,
       done: missions.vocab,
+      activeCardClass:
+        "border-emerald-500 bg-emerald-50/40 shadow-[0_4px_0_0_#10b981]",
+      inactiveCardClass: "border-emerald-200/80 bg-white/90 hover:border-emerald-400",
+      activeIconClass: "bg-emerald-500 text-white",
+      inactiveIconClass: "bg-emerald-100 text-emerald-700",
+      doneIconClass: "text-emerald-600",
     },
     {
       id: "rhetoric",
@@ -72,6 +83,12 @@ export default function TrainingHomePage() {
       subtitle: "6 大呈分試必考修辭",
       icon: Blocks,
       done: missions.rhetoric,
+      activeCardClass:
+        "border-orange-500 bg-orange-50/50 shadow-[0_4px_0_0_#f97316]",
+      inactiveCardClass: "border-orange-200/80 bg-white/90 hover:border-orange-400",
+      activeIconClass: "bg-orange-500 text-white",
+      inactiveIconClass: "bg-orange-100 text-orange-700",
+      doneIconClass: "text-orange-600",
     },
     {
       id: "outline",
@@ -79,6 +96,12 @@ export default function TrainingHomePage() {
       subtitle: "鳳頭→豬肚→豹尾",
       icon: ClipboardList,
       done: missions.outline,
+      activeCardClass:
+        "border-blue-500 bg-blue-50/50 shadow-[0_4px_0_0_#3b82f6]",
+      inactiveCardClass: "border-blue-200/80 bg-white/90 hover:border-blue-400",
+      activeIconClass: "bg-blue-500 text-white",
+      inactiveIconClass: "bg-blue-100 text-blue-700",
+      doneIconClass: "text-blue-600",
     },
   ];
 
@@ -160,16 +183,12 @@ export default function TrainingHomePage() {
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={`flex min-h-[72px] items-center gap-3.5 rounded-3xl border-2 p-4 text-left transition-all active:scale-[0.98] ${
-                active
-                  ? "border-emerald-500 bg-white shadow-[0_4px_0_0_#10b981]"
-                  : "border-stone-200 bg-white/80 hover:border-emerald-300"
+                active ? tab.activeCardClass : tab.inactiveCardClass
               }`}
             >
               <div
                 className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
-                  active
-                    ? "bg-emerald-500 text-white"
-                    : "bg-stone-100 text-zinc-600"
+                  active ? tab.activeIconClass : tab.inactiveIconClass
                 }`}
               >
                 <Icon className="h-6 w-6" />
@@ -180,7 +199,9 @@ export default function TrainingHomePage() {
                     {tab.title}
                   </span>
                   {tab.done && (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <CheckCircle2
+                      className={`h-4 w-4 shrink-0 ${tab.doneIconClass}`}
+                    />
                   )}
                 </div>
                 <p className="truncate text-xs font-semibold text-zinc-500">

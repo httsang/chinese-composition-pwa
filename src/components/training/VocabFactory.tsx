@@ -33,12 +33,28 @@ import type { VocabChallenge, VocabLevel } from "@/types/composition";
 const LEVELS: VocabLevel[] = ["basic", "standard", "advanced"];
 
 function dailyRotateOffset(dateStr: string, length: number): number {
-  if (length <= 1) return 0;
+  if (!dateStr || length <= 1) return 0;
   let hash = 0;
   for (let i = 0; i < dateStr.length; i++) {
     hash = (hash * 31 + dateStr.charCodeAt(i)) % 997;
   }
   return hash % length;
+}
+
+function buildOrderedIds(
+  pool: VocabChallenge[],
+  answeredMap: Record<string, string>,
+  today: string
+): string[] {
+  if (pool.length === 0) return [];
+  const offset = dailyRotateOffset(today, pool.length);
+  const rotated = [...pool.slice(offset), ...pool.slice(0, offset)];
+  const unseen = rotated.filter((c) => !answeredMap[c.id]);
+  const olderDays = rotated.filter(
+    (c) => answeredMap[c.id] && answeredMap[c.id] !== today
+  );
+  const doneToday = rotated.filter((c) => answeredMap[c.id] === today);
+  return [...unseen, ...olderDays, ...doneToday].map((c) => c.id);
 }
 
 export function VocabFactory({
@@ -47,8 +63,13 @@ export function VocabFactory({
   onMissionComplete?: () => void;
 }) {
   const [level, setLevel] = useState<VocabLevel>("basic");
+  const [today, setToday] = useState("");
   const [aiChallenges, setAiChallenges] = useState<VocabChallenge[]>([]);
   const [answeredMap, setAnsweredMap] = useState<Record<string, string>>({});
+  // Stable queue of challenge IDs for the current session/level so answering NEVER shifts the current question!
+  const [queueIds, setQueueIds] = useState<string[]>(() =>
+    VOCAB_CHALLENGES.filter((c) => c.level === "basic").map((c) => c.id)
+  );
   const [index, setIndex] = useState(0);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
@@ -60,33 +81,39 @@ export function VocabFactory({
   const [genMessage, setGenMessage] = useState<string | null>(null);
   const [savedGold, setSavedGold] = useState(false);
 
-  const today = getTodayStr();
-
+  // Hydrate once on client mount and lock the initial daily-rotated queue
   useEffect(() => {
-    setLevel(loadVocabLevel());
-    setAiChallenges(loadAiVocabChallenges());
-    setAnsweredMap(loadAnsweredVocabIds());
+    const t = getTodayStr();
+    const lv = loadVocabLevel();
+    const ai = loadAiVocabChallenges();
+    const ans = loadAnsweredVocabIds();
+    const pool = [...ai, ...VOCAB_CHALLENGES].filter((c) => c.level === lv);
+
+    setToday(t);
+    setLevel(lv);
+    setAiChallenges(ai);
+    setAnsweredMap(ans);
+    setQueueIds(buildOrderedIds(pool, ans, t));
+    setIndex(0);
   }, []);
 
-  const allChallengesForLevel = useMemo(() => {
-    const merged = [...aiChallenges, ...VOCAB_CHALLENGES].filter(
+  const challengeById = useMemo(() => {
+    const map = new Map<string, VocabChallenge>();
+    for (const c of [...aiChallenges, ...VOCAB_CHALLENGES]) {
+      map.set(c.id, c);
+    }
+    return map;
+  }, [aiChallenges]);
+
+  const orderedChallenges = useMemo(() => {
+    const resolved = queueIds
+      .map((id) => challengeById.get(id))
+      .filter((c): c is VocabChallenge => Boolean(c && c.level === level));
+    if (resolved.length > 0) return resolved;
+    return [...aiChallenges, ...VOCAB_CHALLENGES].filter(
       (c) => c.level === level
     );
-    // Rotate starting order by today's date so each new day feels fresh,
-    // and prioritize unseen / not-answered-today questions first.
-    const offset = dailyRotateOffset(today, merged.length);
-    const rotated =
-      merged.length > 0
-        ? [...merged.slice(offset), ...merged.slice(0, offset)]
-        : [];
-
-    const unseen = rotated.filter((c) => !answeredMap[c.id]);
-    const olderDays = rotated.filter(
-      (c) => answeredMap[c.id] && answeredMap[c.id] !== today
-    );
-    const doneToday = rotated.filter((c) => answeredMap[c.id] === today);
-    return [...unseen, ...olderDays, ...doneToday];
-  }, [aiChallenges, level, answeredMap, today]);
+  }, [queueIds, challengeById, level, aiChallenges]);
 
   const countByLevel = useMemo(() => {
     const combined = [...aiChallenges, ...VOCAB_CHALLENGES];
@@ -97,23 +124,24 @@ export function VocabFactory({
     };
   }, [aiChallenges]);
 
-  const doneTodayInLevel = useMemo(
-    () =>
-      allChallengesForLevel.filter((c) => answeredMap[c.id] === today).length,
-    [allChallengesForLevel, answeredMap, today]
-  );
+  const doneTodayInLevel = useMemo(() => {
+    if (!today) return 0;
+    return orderedChallenges.filter((c) => answeredMap[c.id] === today).length;
+  }, [orderedChallenges, answeredMap, today]);
 
   const safeIndex =
-    allChallengesForLevel.length > 0
-      ? index % allChallengesForLevel.length
-      : 0;
-  const challenge = allChallengesForLevel[safeIndex] || VOCAB_CHALLENGES[0];
+    orderedChallenges.length > 0 ? index % orderedChallenges.length : 0;
+  const challenge = orderedChallenges[safeIndex] || VOCAB_CHALLENGES[0];
   const selectedCard =
     challenge.cards.find((c) => c.id === selectedCardId) || null;
 
   const handleSwitchLevel = (nextLevel: VocabLevel) => {
+    const pool = [...aiChallenges, ...VOCAB_CHALLENGES].filter(
+      (c) => c.level === nextLevel
+    );
     setLevel(nextLevel);
     saveVocabLevel(nextLevel);
+    setQueueIds(buildOrderedIds(pool, answeredMap, today));
     setIndex(0);
     setSelectedCardId(null);
     setFlippedIds({});
@@ -152,6 +180,7 @@ export function VocabFactory({
       setLiteraryScore((s) => s + card.bonus_xp + nextCombo * 5);
       setSolvedTodaySession(nextSolved);
 
+      // Update answeredMap WITHOUT re-sorting queueIds, so the student stays on this question to re-listen!
       const nextAnswered = markVocabAnswered(challenge.id);
       setAnsweredMap(nextAnswered);
 
@@ -178,11 +207,17 @@ export function VocabFactory({
     }
   };
 
+  const handleRetryCurrent = () => {
+    setSelectedCardId(null);
+    setFlippedIds({});
+    setSavedGold(false);
+  };
+
   const handleNext = () => {
     setSelectedCardId(null);
     setFlippedIds({});
     setSavedGold(false);
-    setIndex((prev) => (prev + 1) % Math.max(1, allChallengesForLevel.length));
+    setIndex((prev) => (prev + 1) % Math.max(1, orderedChallenges.length));
   };
 
   const handleGenerateNewQuestions = async () => {
@@ -195,7 +230,7 @@ export function VocabFactory({
         body: JSON.stringify({
           kind: "vocab",
           level,
-          existingPrompts: allChallengesForLevel.map((c) => c.plain_sentence),
+          existingPrompts: orderedChallenges.map((c) => c.plain_sentence),
         }),
       });
       const data = await res.json();
@@ -208,9 +243,16 @@ export function VocabFactory({
       }
       const updated = appendAiVocabChallenges(created);
       setAiChallenges(updated);
+      // Put the newly generated questions at the very front of the queue
+      const newIds = created.map((c) => c.id);
+      setQueueIds((prev) => [
+        ...newIds,
+        ...prev.filter((id) => !newIds.includes(id)),
+      ]);
       setIndex(0);
       setSelectedCardId(null);
       setFlippedIds({});
+      setSavedGold(false);
       setGenMessage(
         `✨ 已為「${VOCAB_LEVEL_META[level].shortLabel}」新增 ${created.length} 條全新題目！`
       );
@@ -237,13 +279,15 @@ export function VocabFactory({
     triggerHaptic(15);
   };
 
+  const bestCard = challenge.cards.find((c) => c.is_best) || challenge.cards[0];
+
   return (
     <div className="space-y-5">
-      {/* 3-Level Difficulty Switcher + AI New Questions Button */}
-      <div className="space-y-3 rounded-3xl border-2 border-stone-200 bg-white p-4 shadow-sm">
+      {/* 3-Level Difficulty Switcher + AI New Questions Button (Green Theme) */}
+      <div className="space-y-3 rounded-3xl border-2 border-emerald-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-black text-zinc-700">
+            <p className="text-xs font-black text-emerald-900">
               揀選適合程度（共有 {VOCAB_CHALLENGES.length + aiChallenges.length} 題，每日自動優先派新題）
             </p>
             <p className="text-[11px] font-semibold text-zinc-500">
@@ -254,7 +298,7 @@ export function VocabFactory({
             type="button"
             disabled={generating}
             onClick={() => void handleGenerateNewQuestions()}
-            className="flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-black text-white shadow-[0_3px_0_0_#3f3f46] transition-all hover:bg-emerald-600 hover:shadow-[0_3px_0_0_#047857] active:translate-y-0.5 disabled:opacity-60"
+            className="flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-[0_3px_0_0_#065f46] transition-all hover:bg-emerald-700 active:translate-y-0.5 disabled:opacity-60"
           >
             {generating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -277,7 +321,7 @@ export function VocabFactory({
                 className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl border-2 px-2 py-2 text-center transition-all active:scale-95 ${
                   active
                     ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_3px_0_0_#047857]"
-                    : "border-stone-200 bg-[#FAF9F6] text-zinc-700 hover:border-emerald-300"
+                    : "border-emerald-100 bg-[#FAF9F6] text-zinc-700 hover:border-emerald-300"
                 }`}
               >
                 <span className="text-xs font-black sm:text-sm">
@@ -303,14 +347,14 @@ export function VocabFactory({
       </div>
 
       {/* Literary Value & Combo Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="rounded-2xl bg-amber-100 px-3 py-1.5 text-sm font-black text-amber-800">
+          <div className="rounded-2xl bg-emerald-100 px-3 py-1.5 text-sm font-black text-emerald-800">
             禁詞封鎖：「{challenge.banned_word}」
           </div>
           <span className="text-xs font-bold text-zinc-500">
-            第 {safeIndex + 1} / {allChallengesForLevel.length} 題 · 本級今日已答{" "}
-            {doneTodayInLevel}/{allChallengesForLevel.length} 題
+            第 {safeIndex + 1} / {orderedChallenges.length} 題 · 本級今日已答{" "}
+            {doneTodayInLevel}/{orderedChallenges.length} 題
           </span>
         </div>
 
@@ -339,10 +383,10 @@ export function VocabFactory({
       </div>
 
       {/* Plain Sentence Card */}
-      <div className="rounded-3xl border-2 border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="rounded-3xl border-2 border-emerald-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-zinc-600">
+            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
               平淡原句（場景：{challenge.scene}）
             </span>
             <span
@@ -354,7 +398,7 @@ export function VocabFactory({
           <button
             type="button"
             onClick={() => speakChinese(challenge.plain_sentence, "zh-HK")}
-            className="flex min-h-[38px] items-center gap-1 rounded-xl bg-stone-100 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-stone-200"
+            className="flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
           >
             <Volume2 className="h-3.5 w-3.5" />
             朗讀原句
@@ -364,11 +408,11 @@ export function VocabFactory({
           {renderHighlightedSentence()}
         </p>
         <p className="mt-2 text-xs font-medium text-zinc-500">
-          點每張卡嘅「🔊 讀音」可先聽粵語發音，「翻轉詞義」可睇解釋，揀啱就出牌！
+          點每張卡嘅「🔊 讀音」可先聽粵語發音，「詞義」可睇解釋，揀啱後可重聽示範再按「下一題」！
         </p>
       </div>
 
-      {/* 3 Dynamic 3D Flippable Upgrade Cards (with Pronunciation on each option!) */}
+      {/* 3 Dynamic 3D Flippable Upgrade Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {challenge.cards.map((card) => {
           const isFlipped = Boolean(flippedIds[card.id]);
@@ -394,7 +438,7 @@ export function VocabFactory({
                 <div className="flex h-full flex-col justify-between gap-3">
                   <div>
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                      <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                         {card.low_word} → 升級
                       </span>
                       <div className="flex items-center gap-1">
@@ -406,7 +450,7 @@ export function VocabFactory({
                             speakChinese(card.high_word, "zh-HK", 0.88);
                             triggerHaptic(10);
                           }}
-                          className="flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-100 active:scale-95"
+                          className="flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-800 hover:bg-emerald-200 active:scale-95"
                         >
                           <Volume2 className="h-3.5 w-3.5" />
                           讀音
@@ -469,7 +513,7 @@ export function VocabFactory({
                     type="button"
                     disabled={Boolean(selectedCardId)}
                     onClick={() => handleSelectCard(card.id)}
-                    className={`min-h-[48px] w-full rounded-2xl px-4 py-2.5 text-sm font-extrabold transition-all active:translate-y-0.5 disabled:opacity-75 ${
+                    className={`min-h-[48px] w-full rounded-2xl px-4 py-2.5 text-sm font-extrabold transition-all active:translate-y-0.5 disabled:cursor-default disabled:opacity-75 ${
                       isPicked
                         ? card.is_best
                           ? "bg-emerald-500 text-white"
@@ -479,8 +523,8 @@ export function VocabFactory({
                   >
                     {isPicked
                       ? card.is_best
-                        ? "文采爆燈！"
-                        : "詞意唔太夾"
+                        ? "✅ 文采爆燈！"
+                        : "❌ 詞意唔太夾"
                       : "選用呢張卡牌"}
                   </button>
                 </div>
@@ -490,7 +534,7 @@ export function VocabFactory({
         })}
       </div>
 
-      {/* Feedback Banner */}
+      {/* Feedback Banner — Stays on this question so student can re-listen, then manually click 下一題 */}
       <AnimatePresence>
         {selectedCard && (
           <motion.div
@@ -509,49 +553,62 @@ export function VocabFactory({
               ) : (
                 <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-red-500" />
               )}
-              <div className="flex-1 space-y-2">
+              <div className="flex-1 space-y-2.5">
                 <p
                   className={`text-base font-black ${
                     selectedCard.is_best ? "text-emerald-900" : "text-red-900"
                   }`}
                 >
                   {selectedCard.is_best
-                    ? `升級成功！獲得 +${selectedCard.bonus_xp + combo * 5} 文采值（含 Combo +${combo * 5}）`
+                    ? `答啱咗！獲得 +${selectedCard.bonus_xp + combo * 5} 文采值（含 Combo +${combo * 5}）— 可以先再聽多次，準備好先按「下一題」`
                     : "再試下！睇睇正確高分升級示範："}
                 </p>
-                <p className="rounded-2xl bg-white/90 p-3.5 text-base font-bold leading-relaxed text-emerald-950">
+                <p className="rounded-2xl bg-white/95 p-3.5 text-base font-bold leading-relaxed text-emerald-950">
                   {selectedCard.is_best
                     ? selectedCard.upgraded_sentence
-                    : challenge.cards.find((c) => c.is_best)?.upgraded_sentence}
+                    : bestCard.upgraded_sentence}
                 </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {selectedCard.is_best && (
-                    <button
-                      type="button"
-                      onClick={handleSaveGold}
-                      className="min-h-[44px] rounded-2xl border border-emerald-300 bg-white px-4 py-2 text-xs font-extrabold text-emerald-700 hover:bg-emerald-100"
-                    >
-                      {savedGold ? "✅ 已收入金句庫" : "⭐ 收入我的金句庫"}
-                    </button>
-                  )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() =>
                       speakChinese(
-                        challenge.cards.find((c) => c.is_best)
-                          ?.upgraded_sentence || "",
-                        "zh-HK"
+                        selectedCard.is_best
+                          ? selectedCard.upgraded_sentence
+                          : bestCard.upgraded_sentence,
+                        "zh-HK",
+                        0.88
                       )
                     }
-                    className="flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-4 py-2 text-xs font-extrabold text-zinc-700 hover:bg-stone-100"
+                    className="flex min-h-[46px] items-center gap-1.5 rounded-2xl border-2 border-emerald-300 bg-white px-4 py-2 text-xs font-black text-emerald-800 hover:bg-emerald-100 active:scale-95"
                   >
                     <Volume2 className="h-4 w-4" />
-                    聽 A 級示範
+                    再聽一次 A 級句子
                   </button>
+
+                  {selectedCard.is_best ? (
+                    <button
+                      type="button"
+                      onClick={handleSaveGold}
+                      className="min-h-[46px] rounded-2xl border border-emerald-300 bg-white px-4 py-2 text-xs font-extrabold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      {savedGold ? "✅ 已收入金句庫" : "⭐ 收入我的金句庫"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleRetryCurrent}
+                      className="flex min-h-[46px] items-center gap-1.5 rounded-2xl border border-red-300 bg-white px-4 py-2 text-xs font-extrabold text-red-700 hover:bg-red-100"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      再試一次這題
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="ml-auto flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-black text-white shadow-[0_3px_0_0_#065f46] active:translate-y-0.5"
+                    className="ml-auto flex min-h-[50px] items-center gap-1.5 rounded-2xl bg-emerald-600 px-6 py-2.5 text-sm font-black text-white shadow-[0_4px_0_0_#065f46] transition-all hover:bg-emerald-700 active:translate-y-0.5"
                   >
                     下一題
                     <ArrowRight className="h-4 w-4" />

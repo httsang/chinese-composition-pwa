@@ -9,7 +9,8 @@
     "lint": "next lint",
     "build:cf": "opennextjs-cloudflare build",
     "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "deploy:cf": "opennextjs-cloudflare build && wrangler deploy --keep-vars",
+    "push:cf": "wrangler deploy --keep-vars"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
