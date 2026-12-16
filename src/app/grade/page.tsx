@@ -397,11 +397,10 @@ export default function GradeEssayPage() {
               animate={{ opacity: 1, y: 0 }}
               className="space-y-5"
             >
-              {/* Demo Notice if no API key */}
+              {/* Demo Notice — child-friendly wording without env/API jargon */}
               {result.is_demo && (
                 <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
-                  💡 目前以本地示範引擎批改。填入 <code>.env.local</code> 的{" "}
-                  <code>GEMINI_API_KEY</code> 後，即可啟用 Gemini 多模態視覺手寫 OCR 真人級逐字批改！
+                  💡 目前使用練習示範批改（方便離線預覽四維度評分、錯字清單及 PDF 報告匯出）。
                 </div>
               )}
 

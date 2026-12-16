@@ -6,6 +6,7 @@ import {
   getGeminiClient,
   hasGeminiApiKey,
 } from "@/lib/gemini";
+import { normalizeHkChinese } from "@/lib/xp-rules";
 import type {
   RhetoricTemplate,
   SceneCategory,
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
 
       const response = await ai.models.generateContent({
         model: GEMINI_MODEL,
-        contents: `你是香港小學中文科老師，請為「詞彙升級工廠（禁詞挑戰）」生成 3 條全新、不可重複的練習題，使用 100% 香港標準繁體中文書面語。
+        contents: `你是香港小學中文科老師，請為「詞彙升級工廠（禁詞挑戰）」生成 3 條全新、不可重複的練習題，使用 100% 香港標準繁體中文書面語（必須寫「著」如「佇立著、看著」，切勿寫「着」）。
 
 難度要求：${LEVEL_GUIDANCE[level]}
 每題要求：
@@ -139,6 +140,10 @@ export async function POST(req: NextRequest) {
           // Shuffle cards slightly so the best answer isn't always first
           const mappedCards = c.cards.map((card, cIdx) => ({
             ...card,
+            low_word: normalizeHkChinese(card.low_word),
+            high_word: normalizeHkChinese(card.high_word),
+            meaning: normalizeHkChinese(card.meaning),
+            upgraded_sentence: normalizeHkChinese(card.upgraded_sentence),
             id: `ai-vc-${now}-${idx}-${cIdx}`,
             bonus_xp: card.is_best ? xp : 5,
           }));
@@ -147,8 +152,8 @@ export async function POST(req: NextRequest) {
             id: `ai-vc-${now}-${idx}`,
             level,
             banned_word: banned,
-            plain_sentence: c.plain_sentence,
-            highlight_segment: c.highlight_segment || banned,
+            plain_sentence: normalizeHkChinese(c.plain_sentence),
+            highlight_segment: normalizeHkChinese(c.highlight_segment || banned),
             scene: sanitizeScene(c.scene),
             cards: mappedCards,
           };
@@ -240,6 +245,16 @@ export async function POST(req: NextRequest) {
       )
       .map((t, idx) => ({
         ...t,
+        topic_tag: normalizeHkChinese(t.topic_tag),
+        formula: normalizeHkChinese(t.formula),
+        tip: normalizeHkChinese(t.tip),
+        template_parts: t.template_parts.map(normalizeHkChinese),
+        blanks: t.blanks.map((b) => ({
+          label: normalizeHkChinese(b.label),
+          placeholder: normalizeHkChinese(b.placeholder),
+          suggestions: b.suggestions.map(normalizeHkChinese),
+        })),
+        model_sentence: normalizeHkChinese(t.model_sentence),
         id: `ai-rh-${now}-${idx}`,
         name: rhetoricName,
         scene: sanitizeScene(t.scene),

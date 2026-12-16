@@ -11,6 +11,7 @@ import {
   listCachedMaterials,
   saveCachedMaterial,
 } from "@/lib/server-material-cache";
+import { normalizeHkChinese } from "@/lib/xp-rules";
 import type {
   MaterialCategory,
   StructuredMaterialContent,
@@ -86,7 +87,7 @@ export async function POST(req: NextRequest) {
       structured = {
         title: `【${category}】${searchQuery} — 呈分試高分攻略（離線預設整理）`,
         grade_level: "小五至小六（呈分試）",
-        summary: `針對「${searchQuery}」主題整理的香港高小呈分試寫作重點，建議結合四段式「鳳頭、豬肚、豹尾」與五感描寫作答。（設定 GEMINI_API_KEY 後將自動啟用 Google Search 即時搜題與範文檢索）`,
+        summary: `針對「${searchQuery}」主題整理的香港高小呈分試寫作重點，建議結合四段式「鳳頭、豬肚、豹尾」與五感描寫作答。`,
         prompt_question: `試以「${searchQuery}」為主題，寫一篇不少於 350 字的文章，清楚交代經過並抒發個人體會。`,
         outline_tips: [
           "鳳頭：用設問或畫面描寫直接破題，切忌冗長鋪墊。",
@@ -135,7 +136,19 @@ export async function POST(req: NextRequest) {
       });
 
       const rawText = response.text || "";
-      structured = extractJsonFromText<StructuredMaterialContent>(rawText);
+      const parsed = extractJsonFromText<StructuredMaterialContent>(rawText);
+      structured = {
+        title: normalizeHkChinese(parsed.title || ""),
+        grade_level: normalizeHkChinese(parsed.grade_level || "小五至小六（呈分試）"),
+        summary: normalizeHkChinese(parsed.summary || ""),
+        prompt_question: parsed.prompt_question
+          ? normalizeHkChinese(parsed.prompt_question)
+          : undefined,
+        outline_tips: (parsed.outline_tips || []).map(normalizeHkChinese),
+        advanced_vocab: (parsed.advanced_vocab || []).map(normalizeHkChinese),
+        sample_sentences: (parsed.sample_sentences || []).map(normalizeHkChinese),
+        key_points: (parsed.key_points || []).map(normalizeHkChinese),
+      };
 
       // Extract grounded source URLs if returned by Google Search Grounding
       const candidates = response.candidates as

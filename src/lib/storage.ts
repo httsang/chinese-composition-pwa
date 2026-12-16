@@ -138,13 +138,16 @@ export function addXpAndTouchStreak(
       ? { ...current.daily_missions_completed }
       : { date: today, vocab: false, rhetoric: false, outline: false };
 
+  const wasAllDone = missions.vocab && missions.rhetoric && missions.outline;
   if (missionKey) {
     missions[missionKey] = true;
   }
+  const isNowAllDone = missions.vocab && missions.rhetoric && missions.outline;
+  const dailyBonus = !wasAllDone && isNowAllDone ? 50 : 0;
 
   const updated: UserProgress = {
     ...current,
-    total_xp: current.total_xp + xpDelta,
+    total_xp: current.total_xp + xpDelta + dailyBonus,
     streak_days: streakDays,
     last_active_date: today,
     daily_missions_completed: missions,
